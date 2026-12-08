@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "Preliminary unrefereed research work and Lean 4 formalization provided strictly AS IS; all rights in external baseline schemes belong to their original authors."
+title: "Hierarchical-Level Threshold Designated-Verifier Signatures: Single-Threshold Impossibility and Prime-Field Repair (Preliminary Working Draft & Lean 4 Formalization)"
+authors:
+  - family-names: "Xu"
+    given-names: "Hao"
+    affiliation: "College of Electronic and Information Engineering, Tongji University"
+    email: "hxu@tongji.edu.cn"
+version: "0.2.0-preliminary"
+date-released: "2026-12-07"
+license: "MIT"
+repository-code: "https://github.com/Tongji708A/verified-hl-tdvs"

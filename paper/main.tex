@@ -1,0 +1,478 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,mathtools,amsthm}
+\usepackage{newtxtext}
+\usepackage[vvarbb]{newtxmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{figBlue}{HTML}{0055B3}
+\definecolor{figAmber}{HTML}{B82514}
+\definecolor{figTeal}{HTML}{006B38}
+\definecolor{figNavy}{HTML}{003366}
+\definecolor{fillBlue}{HTML}{D9EAF9}
+\definecolor{fillAmber}{HTML}{FADBD2}
+\definecolor{fillTeal}{HTML}{D4EFE0}
+\definecolor{fillGrey}{HTML}{F2F2F2}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{definition}{Definition}
+
+\newcommand{\Fp}{\mathbb{F}_p}
+\newcommand{\SigForge}{\mathsf{Sig\text{-}Forge}}
+\newcommand{\SigTransfer}{\mathsf{Sig\text{-}Transfer}}
+\newcommand{\SigRepudiate}{\mathsf{Sig\text{-}Repudiate}}
+\newcommand{\SigThreshold}{\mathsf{Sig\text{-}Threshold}}
+\newcommand{\Split}{\mathsf{Split}}
+\newcommand{\Sign}{\mathsf{Sign}}
+\newcommand{\Ver}{\mathsf{Ver}}
+
+\begin{document}
+
+\title{Hierarchical-Level Threshold Designated-Verifier Signatures: Single-Threshold Impossibility and Prime-Field Repair}
+
+\author{Hao~Xu,~\IEEEmembership{Member,~IEEE}%
+\thanks{\textbf{Preliminary Working Draft (December 2026, not yet peer-reviewed).} H.~Xu is with the College of Electronic and Information Engineering, Tongji University, Shanghai, China (electronic mail \texttt{hxu@tongji.edu.cn}). \textbf{Disclaimer and Rights Statement.} This preliminary manuscript reports independent non-commercial academic research provided strictly ``AS IS'' without warranty of any kind. All external schemes analyzed in this preliminary manuscript remain the exclusive intellectual property and credit of their respective original authors. Companion preliminary verification artifacts are archived at \url{https://github.com/Tongji708A/verified-hl-tdvs}.}}
+
+\maketitle
+
+\begin{abstract}
+Resource-constrained embedded networks need threshold digital signatures that authenticate group messages without relying on public-key computational assumptions. Recent threshold designated-verifier constructions simplify verification to one shared acceptance threshold across recipients and implement secret sharing with unreduced integer arithmetic. This paper analyzes single-threshold designated-verifier authentication under coalition corruption and constructs a hierarchical threshold designated-verifier signature protocol over prime fields with precomputed local reconstruction. First, deterministic selective tag poisoning breaks transferability and non-repudiation with unit probability under any single acceptance threshold above one half. Specifically, corrupting even one designated recipient causes total disagreement among honest verifiers whenever full tag agreement is demanded. Second, integer floor division during polynomial reconstruction rejects over four fifths of valid non-contiguous signer subsets while leaking secret information. Moreover, strictly decreasing verification thresholds paired with prime-field secret sharing restore exponential transferability and non-repudiation security across arbitrary signer subsets. Finally, precomputing subset interpolation weights for local recipient indices cuts non-dealer verification latency by over twenty-six times at twenty recipients. These results establish sound threshold parameterization and lightweight verification rules for unconditionally secure authentication in tactical and embedded groups.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Designated-verifier signatures, information-theoretic cryptography, Shamir secret sharing, threshold signatures, unconditionally secure signatures, universal hashing.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:intro}
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw=figNavy, rounded corners=3pt, thick, align=center, minimum height=0.86cm, inner sep=4.5pt},
+  arr/.style={-{Stealth[length=2.3mm]}, thick}
+]
+% Left panel: Broken Single-Threshold Baseline
+\node[font=\footnotesize\bfseries, text=figAmber] at (-4.35, 2.35) {(a) Single-Threshold Wedge Attack on Baseline Protocol};
+
+\node[box, fill=fillAmber, minimum width=3.35cm] (adv) at (-6.2, 1.2) {Corrupt Signers and Recipients\\Full Key Table and Forwarded Map};
+\node[box, fill=fillGrey, minimum width=2.95cm] (honpool) at (-2.35, 1.2) {Honest Sender Partition\\Unmodified Authentic Tags};
+
+\node[box, fill=fillTeal, minimum width=3.35cm] (rj) at (-6.2, -0.45) {Target Honest Verifier\\Full Local Tag Agreement\\Verdict Accepts};
+\node[box, fill=fillAmber, minimum width=3.55cm] (rjp) at (-2.15, -0.45) {Other Honest Verifiers\\Poisoned Corrupt-Sender Channels\\Verdict Rejects};
+
+\draw[arr, figTeal] (adv.south) -- node[left, font=\scriptsize] {Authentic Tags} (rj.north);
+\draw[arr, figAmber] (adv.south east) -- node[above right, pos=0.32, font=\scriptsize] {Shifted Tags} (rjp.north west);
+\draw[arr, figNavy] (honpool.south west) -- (rj.north east);
+\draw[arr, figNavy] (honpool.south) -- node[right, font=\scriptsize] {Authentic Tags} (rjp.north);
+
+% Right panel: Repaired HL-TDVS
+\node[font=\footnotesize\bfseries, text=figBlue] at (4.35, 2.35) {(b) Graded Verification Hierarchy in Proposed HL-TDVS};
+
+\node[box, fill=fillBlue, minimum width=3.45cm] (hlsetup) at (2.45, 1.2) {Prime-Field Secret Sharing\\Subset-Once Modular Weights};
+\node[box, fill=fillTeal, minimum width=3.45cm] (hlcheck) at (6.25, 1.2) {Direct Verification Level\\Strict Full-Tag Check\\Traps Honest-Pool Errors};
+
+\node[box, fill=fillBlue, minimum width=7.25cm] (hlfwd) at (4.35, -0.45) {Forwarded and Dispute Verification Level\\Graded Slack Exceeds Corrupt-Sender Channel Budget\\All Honest Verifiers Reach Uniform Acceptance};
+
+\draw[arr, figBlue] (hlsetup.east) -- (hlcheck.west);
+\draw[arr, figTeal] (hlcheck.south) -- node[right, font=\scriptsize] {Bounded Pool Error} (hlfwd.north east);
+\draw[arr, figBlue] (hlsetup.south) -- node[left, font=\scriptsize] {Local Reconstruction} (hlfwd.north west);
+\end{tikzpicture}
+\caption{Architectural contrast between (a) selective channel poisoning under a single shared threshold, where corrupt signers and corrupt recipients force deterministic disagreement among honest verifiers, and (b) the proposed \textsf{HL-TDVS} hierarchy, where graded threshold slack absorbs corrupt-sender channel poisoning and enforces uniform honest acceptance.}
+\label{fig:attack_and_repair}
+\end{figure*}
+
+Resource-constrained sensor, vehicular and tactical groups require threshold message authentication that remains secure against computationally unbounded adversaries. Standardized post-quantum lattice and hash-based threshold signatures~\cite{delpino2024raccoon,celi2026mldsa,branco2025owf} still depend on computational hardness assumptions and impose large signature sizes or multi-round rejection sampling. Unconditionally secure signatures (USS)~\cite{chaum1991uss,hanaoka2000uss,swanson2011uss,pelet2022quantum} avoid public-key assumptions inside closed designated-verifier groups~\cite{jakobsson1996designated,steinfeld2003udvs} by distributing pairwise-synchronized Carter and Wegman universal hash keys~\cite{carter1979universal} during setup.
+
+Amiri \emph{et~al.}~\cite{amiri2018uss} built an efficient single-signer universal-hash protocol using decreasing thresholds across forwarding hops, leaving threshold signing open. Wright, Abadi and Puthoor~\cite{wright2026ittdss} then proposed threshold designated-verifier signatures (\textsf{ITTDSS}) combining universal-hash tables with Shamir secret sharing~\cite{shamir1979share}. Crucially, Ref.~\cite{wright2026ittdss} discards multi-level thresholds and enforces one uniform threshold $\Delta \in (0.5, 1]$ with claimed bounds below $10^{-373}$. Moreover, its open-source artifact~\cite{wright2026ittdss_code} evaluates Shamir polynomials over unreduced integers and computes Lagrange interpolation coefficients via integer floor division.
+
+Whether single-threshold designated-verifier authentication can resist signer-recipient coalitions remains open, as does sound $t$-of-$n$ signing with lightweight verification. Collapsing multi-recipient verification to one threshold creates a deterministic wedge vulnerability under signer-recipient collusion, whereas graded prime-field thresholds restore security. Accordingly, the main protocol and analytical contributions of this work are summarized below.
+\begin{itemize}
+\item First, an unconditional impossibility theorem and a deterministic $\mathcal{O}(r^2 k)$ selective-poisoning attack are established against single-threshold designated-verifier signatures. Specifically, corrupting the signing coalition and half of the recipients breaks both transferability and non-repudiation with probability $1$ for every $\Delta \in (0.5, 1]$, every $k \ge 1$ and every even $r \ge 4$. At the unit threshold $\Delta = 1$, corrupting even a single recipient forces complete disagreement across all remaining honest verifiers.
+\item Second, an algebraic audit of the reference integer Shamir module~\cite{wright2026ittdss_code} exposes two independent threshold implementation failures. Integer floor division in Lagrange reconstruction rejects a large majority of non-contiguous $t$-of-$n$ signer subsets, while unreduced integer shares leak positive Shannon entropy about each secret coordinate from a single share.
+\item Third, a hierarchical-level threshold designated-verifier signature protocol (\textsf{HL-TDVS}) is constructed for both dealer and non-dealer settings. Strictly decreasing thresholds $\Delta_\ell = 1 - \ell(\alpha + \gamma)$ under recipient corruption fraction $\alpha < 1/(H+2)$ are combined with prime-field secret sharing over $\Fp$ and subset-once Lagrange weight precomputation. This design restores exponential transferability and repudiation bounds~\cite{hoeffding1963bounds} while reducing non-dealer verification complexity by a multiplicative factor of $\Theta(t r)$, cutting multi-recipient verification latency by more than an order of magnitude.
+\end{itemize}
+
+Section~\ref{sec:review} defines the threshold designated-verifier system model and reviews the single-threshold baseline protocols. Section~\ref{sec:cryptanalysis} proves the deterministic impossibility theorems and analyzes the integer Shamir arithmetic defects. Section~\ref{sec:construction} presents the \textsf{HL-TDVS} protocol together with its security and complexity proofs. Section~\ref{sec:experiments} reports empirical validation and single-core latency benchmarks, while Section~\ref{sec:conclusion} concludes the paper.
+
+\section{System Model and Single-Threshold Baseline}
+\label{sec:review}
+
+The system comprises $n$ signing trustees $T = \{T_1, \dots, T_n\}$ with threshold $1 \le t \le n$ and $r \ge 2$ designated recipients $R = \{R_0, \dots, R_{r-1}\}$. Let $p > \max(n, r)$ be a prime exceeding the message space while $k \ge 1$ denotes per-pair tag multiplicity. Each universal hash key $f_u : \Fp \to \Fp$ uses the affine Carter and Wegman form~\cite{carter1979universal} given below.
+\begin{equation}
+\label{eq:cw_hash}
+f_u(m) = (a_u m + b_u) \bmod p, \qquad (a_u, b_u) \in \Fp^\times \times \Fp.
+\end{equation}
+
+\subsection{Dealer and Non-Dealer Baseline Protocols}
+\label{subsec:baseline_protocols}
+
+In dealer mode (Protocol~2 of~\cite{wright2026ittdss}), a trusted dealer $T_0$ runs private setup over pairwise channels in three steps.
+\begin{enumerate}
+\item \emph{Hash Table Generation.} Dealer $T_0$ samples an ordered tuple $F = (f_0, \dots, f_{r^2 k - 1})$ of $r^2 k$ independent affine functions defined by~\eqref{eq:cw_hash}.
+\item \emph{Trustee Secret Sharing.} For each index $u \in \{0, \dots, r^2 k - 1\}$, $T_0$ shares $a_u$ and $b_u$ independently via degree-$(t-1)$ Shamir polynomials $(F_{a,u}(x), F_{b,u}(x))$ to $T_1, \dots, T_n$, giving each trustee $T_i$ the share vector $FT_i = \{(F_{a,u}(i), F_{b,u}(i))\}_{u=0}^{r^2 k - 1}$.
+\item \emph{Two-Round Recipient Synchronization.} Dealer $T_0$ partitions $\{0, \dots, r^2 k - 1\}$ uniformly into $r$ disjoint blocks $I_{R_0}, \dots, I_{R_{r-1}}$ of size $rk$ and sends $\{(u, f_u) : u \in I_{R_i}\}$ to recipient $R_i$. Each recipient $R_i$ then partitions $I_{R_i}$ uniformly into $r$ disjoint sub-blocks $\{I_{R_i \to R_j}\}_{j=0}^{r-1}$ of size $k$ and forwards $\{(u, f_u) : u \in I_{R_i \to R_j}\}$ privately to $R_j$ while keeping $I_{R_i \to R_i}$. Every recipient $R_j$ thereby holds a local verification index set
+\begin{equation}
+\label{eq:vr_partition}
+VR_j = \bigsqcup_{i=0}^{r-1} I_{R_i \to R_j}, \qquad |VR_j| = rk,
+\end{equation}
+where the $r^2$ sub-blocks $\{I_{R_i \to R_j}\}_{0 \le i,j < r}$ pairwise partition $\{0, \dots, r^2 k - 1\}$.
+\end{enumerate}
+
+To authenticate a one-time message $m \in \Fp$, an active subset of $t$ trustees broadcasts partial tag vectors $\sigma_{T_i} = \{(F_{a,u}(i) m + F_{b,u}(i)) \bmod p\}_{u=0}^{r^2 k - 1}$. Polynomial linearity lets Lagrange interpolation at $x = 0$ reconstruct the full tag vector $\sigma = (\sigma_0, \dots, \sigma_{r^2 k - 1}) \in \Fp^{r^2 k}$. Every recipient $R_j$ evaluates one shared threshold $\Delta \in (0.5, 1]$ via the rule below.
+\begin{equation}
+\label{eq:single_ver}
+\begin{aligned}
+\Ver(m, VR_j, \sigma, \Delta) = 1
+  &\iff \\
+\bigl|\{u \in VR_j : \sigma_u = f_u(m)\}\bigr|
+  &\ge \Delta r k.
+\end{aligned}
+\end{equation}
+Definition~2 of~\cite{wright2026ittdss} prints an extra subset clause $\Sign(m, VR_j) \subset \sigma$, whereas Construction~1 evaluates~\eqref{eq:single_ver}. Both verification rules fail simultaneously in Section~\ref{sec:cryptanalysis} because the targeted accepting recipient observes full tag agreement across $VR_j$.
+
+In non-dealer mode (Protocol~3 of~\cite{wright2026ittdss}), each trustee $T_\tau$ ($\tau \in \{1, \dots, n\}$) generates an independent $r^2 k$-key family $F^{(\tau)}$ and runs recipient synchronization. Recipient $R_j$ stores $rk$ index tuples $\mathbf{u}_{i,s,j} = (u^{(1)}_{i,s,j}, \dots, u^{(n)}_{i,s,j})$ for $0 \le i < r$ and $0 \le s < k$ with summed affine keys $(\sum_{\tau=1}^n a^{(\tau)}_{u^{(\tau)}}, \sum_{\tau=1}^n b^{(\tau)}_{u^{(\tau)}}) \bmod p$.
+
+\subsection{Transferability and Repudiation Security Games}
+\label{subsec:security_games}
+
+Following Section~3 of~\cite{wright2026ittdss}, the games $\SigTransfer_{\mathcal{A},\mathcal{D}}(k, \Delta)$ and $\SigRepudiate_{\mathcal{A},\mathcal{D}}(k, \Delta)$ proceed in four stages.
+\begin{enumerate}
+\item The Challenger executes setup with security multiplicity $k \ge 1$ and acceptance threshold $\Delta \in (0.5, 1]$.
+\item Unbounded adversary $\mathcal{A}$ corrupts a recipient coalition $R_C \subset R$ of size $|R_C| \le \lfloor r/2 \rfloor$ together with all signing trustees (or the dealer in $\SigRepudiate$). As illustrated in Fig.~\ref{fig:attack_and_repair}(a), the Challenger reveals the complete function table $F$ (or $\{F^{(\tau)}\}_{\tau=1}^n$) and all forwarded index sets $\{I_{R_i \to R_j} : R_i \in R_C, R_j \in R_H\}$ sent from $R_C$ to honest recipients $R_H = R \setminus R_C$.
+\item Adversary $\mathcal{A}$ outputs a message and tag vector pair $(m, \sigma')$.
+\item Game $\SigTransfer$ outputs $1$ when there exist distinct honest recipients $R_j, R_{j'} \in R_H$ satisfying $\Ver(m, VR_j, \sigma', \Delta) = 1$ and $\Ver(m, VR_{j'}, \sigma', \Delta) = 0$. Game $\SigRepudiate$ outputs $1$ when one honest recipient $R_j \in R_H$ outputs $1$ while every remaining honest recipient $R_{j'} \in R_H \setminus \{R_j\}$ outputs $0$.
+\end{enumerate}
+Under this coalition model, Theorems~2, 3 and~6 of~\cite{wright2026ittdss} claim the dealer-mode upper bound below.
+\begin{equation}
+\label{eq:wap_claimed}
+\Pr\bigl[\SigTransfer_{\mathcal{A},\mathcal{D}}(k,\Delta)=1\bigr] \le \prod_{i=0}^{k} \frac{1}{(r^2 k / 2) - i}.
+\end{equation}
+For non-dealer mode, Theorem~6 of~\cite{wright2026ittdss} claims the analogous bound $\prod_{i=0}^{k} ((r^2 k t / 2) - i)^{-1}$.
+
+\section{Cryptanalysis of Single-Threshold Verification and Integer Sharing}
+\label{sec:cryptanalysis}
+
+Single-threshold designated-verifier authentication fails at both the protocol layer and the arithmetic sharing layer. At the protocol layer, Fig.~\ref{fig:attack_and_repair}(a) shows how known corrupt-to-honest blocks let a coalition isolate one honest verifier without guessing unknown partitions. At the arithmetic layer, replacing modular field operations over $\Fp$ with integer division breaks non-contiguous signer availability and leaks secret information.
+
+\subsection{Selective-Poisoning Refutation of Single-Threshold Security}
+\label{subsec:protocol_break}
+
+The derivation of~\eqref{eq:wap_claimed} in~\cite{wright2026ittdss} assumes that an adversary must guess unknown honest-to-honest indices inside $r^2 k / 2$ functions. That assumption overlooks a key asymmetry in $\SigTransfer$ and $\SigRepudiate$. Because the adversary corrupts the signing trustees or dealer, $\mathcal{A}$ holds every affine key $f_u \in F$ across all $r^2 k$ indices. Adversary $\mathcal{A}$ never needs to distinguish $I_{R_h \to R_j}$ from $I_{R_h \to R_{j'}}$ for honest senders $R_h \in R_H$. Instead, $\mathcal{A}$ evaluates every honest-sender index honestly and shifts only the known blocks sent from $R_C$ to $R_H \setminus \{R_j\}$.
+
+\begin{theorem}[Deterministic Refutation of Dealer Protocols]
+\label{thm:break_dealer}
+Consider Protocol~1 or Protocol~2 of~\cite{wright2026ittdss} for any prime $p \ge 2$, any even recipient count $r \ge 4$, any multiplicity $k \ge 1$ and any threshold $\Delta \in (0.5, 1]$. There exists a deterministic $\mathcal{O}(r^2 k)$-time adversary $\mathcal{A}^*$ corrupting $|R_C| = r/2$ recipients and the signing coalition such that for every message $m \in \Fp$,
+\begin{equation}
+\begin{aligned}
+\Pr\bigl[\SigTransfer_{\mathcal{A}^*,\mathcal{D}}(k,\Delta)=1\bigr] &= 1, \\
+\Pr\bigl[\SigRepudiate_{\mathcal{A}^*,\mathcal{D}}(k,\Delta)=1\bigr] &= 1.
+\end{aligned}
+\end{equation}
+Furthermore, when $\Delta = 1$, corrupting a single recipient ($|R_C| = 1$) achieves $\Pr[\SigTransfer = 1] = \Pr[\SigRepudiate = 1] = 1$ for every $r \ge 3$.
+\end{theorem}
+
+\begin{proof}
+Set $R_C = \{R_0, \dots, R_{r/2 - 1}\}$ and $R_H = \{R_{r/2}, \dots, R_{r-1}\}$, which gives $|R_H| = r/2 \ge 2$ since $r \ge 4$ is even. Choose target recipient $R_{j^*} = R_{r/2} \in R_H$. From setup corruption, $\mathcal{A}^*$ holds $(f_0, \dots, f_{r^2 k - 1})$ and all forwarded blocks $I_{R_i \to R_j}$ for $R_i \in R_C$ and $R_j \in R_H$. Using these known forwarded blocks, define the poisoned index set $\mathcal{P}$ as
+\begin{equation}
+\label{eq:poison_set}
+\mathcal{P} \coloneqq \bigsqcup_{R_{j'} \in R_H \setminus \{R_{j^*}\}} \bigsqcup_{R_i \in R_C} I_{R_i \to R_{j'}}.
+\end{equation}
+Adversary $\mathcal{A}^*$ computes $\sigma' = (\sigma'_0, \dots, \sigma'_{r^2 k - 1})$ deterministically via
+\begin{equation}
+\label{eq:forged_vec}
+\sigma'_u \coloneqq
+\begin{cases}
+(f_u(m) + 1) \bmod p, & \text{if } u \in \mathcal{P},\\
+f_u(m), & \text{if } u \notin \mathcal{P}.
+\end{cases}
+\end{equation}
+Pairwise disjointness of $\{I_{R_a \to R_b}\}_{0 \le a,b < r}$ implies two deterministic outcomes.
+\begin{enumerate}
+\item For $R_{j^*}$,~\eqref{eq:vr_partition} gives $VR_{j^*} = \bigsqcup_{a=0}^{r-1} I_{R_a \to R_{j^*}}$, which is disjoint from $\mathcal{P}$ because $R_{j^*} \notin R_H \setminus \{R_{j^*}\}$. Thus $\sigma'_u = f_u(m)$ holds for all $u \in VR_{j^*}$, producing $rk \ge \Delta rk$ valid tags and $\Ver(m, VR_{j^*}, \sigma', \Delta) = 1$.
+\item For every $R_{j'} \in R_H \setminus \{R_{j^*}\}$, decompose $VR_{j'} = C_{\to j'} \sqcup H_{\to j'}$ with $C_{\to j'} = \bigsqcup_{R_i \in R_C} I_{R_i \to R_{j'}} \subseteq \mathcal{P}$ of size $(r/2)k$ and $H_{\to j'} = \bigsqcup_{R_h \in R_H} I_{R_h \to R_{j'}} \subseteq \overline{\mathcal{P}}$ of size $(r/2)k$. Since $(f_u(m) + 1) \bmod p \ne f_u(m)$ on $C_{\to j'}$, recipient $R_{j'}$ observes exact match count
+\[
+\bigl|\{u \in VR_{j'} : \sigma'_u = f_u(m)\}\bigr| = |H_{\to j'}| = \frac{rk}{2} < \Delta rk
+\]
+because $\Delta > 0.5$, forcing $\Ver(m, VR_{j'}, \sigma', \Delta) = 0$.
+\end{enumerate}
+Because $|R_H| \ge 2$, at least one honest recipient rejects while $R_{j^*}$ alone accepts, winning both $\SigTransfer$ and $\SigRepudiate$ with probability $1$. Finally, when $\Delta = 1$ and $R_C = \{R_0\}$, poisoning $\bigsqcup_{R_{j'} \in R_H \setminus \{R_{j^*}\}} I_{R_0 \to R_{j'}}$ leaves $rk$ valid tags at $R_{j^*}$ and $(r-1)k < rk$ valid tags at every $R_{j'} \ne R_{j^*}$.
+\end{proof}
+
+\begin{theorem}[Deterministic Refutation of Non-Dealer Protocol]
+\label{thm:break_nondealer}
+In Protocol~3 of~\cite{wright2026ittdss}, applying~\eqref{eq:forged_vec} solely to the first origin array $\sigma^{(1)}$ via $I^{(1)}_{R_i \to R_{j'}}$ while evaluating $\sigma^{(\tau)}_u = f^{(\tau)}_u(m)$ honestly for all $\tau \in \{2, \dots, n\}$ causes $R_{j^*}$ to accept with $rk$ valid summed tags and every $R_{j'} \in R_H \setminus \{R_{j^*}\}$ to reject with $(r/2)k < \Delta rk$ valid summed tags, winning both $\SigTransfer$ and $\SigRepudiate$ with probability $1$.
+\end{theorem}
+
+\begin{proof}
+Each local slot $(a, s)$ of recipient $R_j$ checks $\sum_{\tau=1}^n \sigma^{(\tau)}_{u^{(\tau)}_{a,s,j}} \equiv \sum_{\tau=1}^n f^{(\tau)}_{u^{(\tau)}_{a,s,j}}(m) \pmod p$. Shifting $\sigma^{(1)}_{u^{(1)}_{a,s,j'}}$ by $+1 \bmod p$ for $R_a \in R_C$ and $j' \ne j^*$ while keeping $\tau \ge 2$ exact adds $+1 \not\equiv 0 \pmod p$ to all $(r/2)k$ corrupt-sender slots of $R_{j'}$ while leaving all $rk$ slots of $R_{j^*}$ unchanged.
+\end{proof}
+
+\subsection{Algebraic Defects in Unreduced Integer Secret Sharing}
+\label{subsec:impl_flaws}
+
+Inspecting~\cite{wright2026ittdss_code} uncovers two separate bugs in its secret-sharing routine. First, Lagrange basis values at $x = 0$ use integer floor division rather than modular inversion in $\Fp$ as shown below.
+\begin{equation}
+\label{eq:bad_lagrange}
+\widehat{\ell}_j(0) = \left\lfloor \frac{\prod_{m \ne j} (0 - x_m)}{\prod_{m \ne j} (x_j - x_m)} \right\rfloor, \qquad \widehat{s} = \left(\sum_{j=0}^{t-1} y_j \widehat{\ell}_j(0)\right) \bmod p.
+\end{equation}
+The benchmark scripts in~\cite{wright2026ittdss_code} test only the contiguous signer prefix $S_0 = \{1, 2, \dots, t\}$, where $\prod_{m \ne j} (-x_m) / \prod_{m \ne j} (x_j - x_m) = (-1)^j \binom{t}{j+1}$ is an integer. Whenever any lower-indexed trustee goes offline, non-contiguous denominators fail to divide numerators over $\mathbb{Z}$.
+
+\begin{proposition}[Non-Contiguous Subset Reconstruction Failure]
+\label{prop:floor_div}
+For $t = 3$ and signer subset $S = \{1, 2, 4\}$ over $\Fp$ with $p = 1759$,~\eqref{eq:bad_lagrange} produces $\widehat{\ell}_0(0) = \lfloor -8 / 3 \rfloor = -3$, $\widehat{\ell}_1(0) = \lfloor 4 / (-2) \rfloor = -2$ and $\widehat{\ell}_2(0) = \lfloor 2 / 6 \rfloor = 0$, annihilating share $x_2 = 4$ and returning $\widehat{s} = (-5 s) \bmod p \ne s$ even for constant polynomials $F(x) \equiv s \ne 0$.
+\end{proposition}
+
+Second, share generation in~\cite{wright2026ittdss_code} draws $c_1, \dots, c_{t-1} \in \{0, \dots, p\}$ and outputs unreduced integers $y_x = s + \sum_{d=1}^{t-1} c_d x^d \in \mathbb{Z}$. Because every term $c_d x^d$ is non-negative, a single corrupt trustee holding $y_1$ learns the hard upper bound $s \le y_1$, violating $(t-1)$-privacy in $\SigThreshold$.
+
+\section{Hierarchical-Level Threshold Designated-Verifier Signatures}
+\label{sec:construction}
+
+This section builds \textsf{HL-TDVS} in dealer (\textsf{HL-TDVS-D}) and non-dealer (\textsf{HL-TDVS-ND}) modes against wedge and sharing flaws. As depicted in Fig.~\ref{fig:attack_and_repair}(b), \textsf{HL-TDVS} pairs strictly decreasing verification thresholds across forwarding hops with prime-field Shamir sharing over $\Fp$. In addition, subset-once modular Lagrange weights and recipient-local tag reconstruction remove redundant full-table polynomial interpolations during verification.
+
+\subsection{Protocol Specification}
+\label{subsec:hl_spec}
+
+Let $H \ge 1$ denote the maximum verification hop depth, where $H = 1$ covers direct and dispute verification. Let $c = |R_C|$ satisfy the honest-supermajority corruption bound below.
+\begin{equation}
+\label{eq:corruption_bound}
+\alpha \coloneqq \frac{c}{r} < \frac{1}{H + 2}.
+\end{equation}
+Choose slack $\gamma \in \bigl(0, (1 - (H+2)\alpha)/(H+1)\bigr)$ and define decreasing thresholds $\Delta_0, \Delta_1, \dots, \Delta_H$ as follows.
+\begin{equation}
+\label{eq:hierarchy}
+\Delta_0 \coloneqq 1, \qquad \Delta_\ell \coloneqq 1 - \ell(\alpha + \gamma) \quad (\ell = 1, \dots, H).
+\end{equation}
+Condition~\eqref{eq:corruption_bound} guarantees $\Delta_H > \alpha + \gamma$, keeping every acceptance threshold strictly above the corrupt-recipient fraction $\alpha$. With these acceptance thresholds fixed, protocol setup follows Section~\ref{subsec:baseline_protocols} with three algebraic and algorithmic modifications.
+\begin{enumerate}
+\item \emph{Prime-Field Secret Sharing ($\Split_{\Fp}$).} For each affine key $(a_u, b_u) \in \Fp^\times \times \Fp$ and prime $p > n$, sample $c_{a,1}, \dots, c_{a,t-1} \in \Fp$ and $c_{b,1}, \dots, c_{b,t-1} \in \Fp$ uniformly and distribute reduced shares
+\begin{equation}
+s_{a,u}(i) = \Bigl(a_u + \sum_{d=1}^{t-1} c_{a,d} i^d\Bigr) \bmod p, \quad i \in \{1, \dots, n\},
+\end{equation}
+together with $s_{b,u}(i) \in \Fp$ defined identically.
+\item \emph{Partial Tag Broadcast ($\Sign_{\Fp}$).} Each active signer $T_i$ in a size-$t$ subset $S = \{i_1, \dots, i_t\} \subseteq \{1, \dots, n\}$ broadcasts $\sigma_{T_i, u} = (s_{a,u}(i) m + s_{b,u}(i)) \bmod p$ for $u \in \{0, \dots, r^2 k - 1\}$ (or per origin $\tau \in \{1, \dots, n\}$ in \textsf{HL-TDVS-ND}).
+\item \emph{Subset-Once Local Verification ($\Ver_\ell$).} At verification level $\ell \in \{0, \dots, H\}$, recipient $R_j$ first precomputes the $t$ modular Lagrange weights once for signer set $S$ via
+\begin{equation}
+\label{eq:fp_weights}
+\lambda_q \coloneqq \Bigl(\prod_{m \ne q} (-i_m)\Bigr) \cdot \Bigl(\prod_{m \ne q} (i_q - i_m)\Bigr)^{p-2} \bmod p,
+\end{equation}
+using $\mathcal{O}(t^2 \log p)$ field operations, and then reconstructs only local indices $u \in VR_j$ through
+\begin{equation}
+\label{eq:local_rec}
+\widetilde{\sigma}_u \coloneqq \Bigl(\sum_{q=1}^{t} \lambda_q \, \sigma_{T_{i_q}, u}\Bigr) \bmod p \quad (\forall u \in VR_j).
+\end{equation}
+Recipient $R_j$ outputs $\Ver_\ell(m, VR_j, \{\sigma_{T_i}\}_{i \in S}) = 1$ if and only if $|\{u \in VR_j : \widetilde{\sigma}_u = f_u(m)\}| \ge \lceil \Delta_\ell r k \rceil$. In \textsf{HL-TDVS-ND}, recipient $R_j$ sums~\eqref{eq:local_rec} across origins $\tau \in \{1, \dots, n\}$ on its $rk$ local tuples.
+\end{enumerate}
+
+\subsection{Security and Verification Complexity Analysis}
+\label{subsec:hl_analysis}
+
+Theorems~\ref{thm:shamir_fp} and~\ref{thm:hl_transfer} establish arbitrary-subset completeness, $(t-1)$-privacy and exponential multi-hop agreement, while Proposition~\ref{prop:complexity} bounds recipient verification cost.
+
+\begin{theorem}[Arbitrary-Subset Completeness and $(t-1)$-Privacy]
+\label{thm:shamir_fp}
+For every prime $p > n$, every message $m \in \Fp$ and every size-$t$ signer subset $S \subseteq \{1, \dots, n\}$, local reconstruction satisfies $\widetilde{\sigma}_u = f_u(m)$ for all $u \in VR_j$, giving $\Ver_\ell = 1$ with probability $1$ across all $\ell \in \{0, \dots, H\}$. Moreover, for any coalition $S' \subset \{1, \dots, n\}$ with $|S'| \le t - 1$, the joint share view $\{FT_i\}_{i \in S'}$ is uniform and statistically independent of $F$.
+\end{theorem}
+
+\begin{proof}
+Since $1 \le i_1 < \dots < i_t \le n < p$, every difference $i_q - i_m \not\equiv 0 \pmod p$ admits a unique multiplicative inverse in $\Fp$. The degree-$(t-1)$ polynomial $G_u(x) = F_{a,u}(x) m + F_{b,u}(x) \in \Fp[x]$ satisfies $G_u(0) = f_u(m)$ and $G_u(i_q) = \sigma_{T_{i_q},u}$, whence unique polynomial interpolation over $\Fp$ yields $\sum_{q=1}^t \lambda_q G_u(i_q) = G_u(0) = f_u(m)$. For $|S'| = t - 1$, the Vandermonde mapping $(c_1, \dots, c_{t-1}) \mapsto (\sum_{d=1}^{t-1} c_d i^d)_{i \in S'}$ is a bijection over $\Fp^{t-1}$ for each fixed secret $c_0 \in \Fp$.
+\end{proof}
+
+\begin{theorem}[Unconditional Transferability, Repudiation and Unforgeability Bounds]
+\label{thm:hl_transfer}
+Suppose $c = |R_C| = \alpha r$ satisfies~\eqref{eq:corruption_bound} and thresholds follow~\eqref{eq:hierarchy}. Against any unbounded adversary $\mathcal{A}$ corrupting $R_C$ and all signing trustees or dealers, the following bounds hold.
+\begin{enumerate}
+\item \emph{Direct-to-Forwarded Agreement ($\ell = 0 \to 1$).} The probability that $(m, \sigma')$ is accepted by some honest $R_j \in R_H$ at Level~$0$ ($\Delta_0 = 1$) yet rejected by any honest $R_{j'} \in R_H$ at Level~$1$ ($\Delta_1 = 1 - \alpha - \gamma$) satisfies
+\begin{equation}
+\label{eq:hl_lvl0_bound}
+\begin{aligned}
+&\Pr\bigl[\exists j, j' \in R_H : \Ver_0(R_j)=1 \wedge \Ver_1(R_{j'})=0\bigr] \\
+&\qquad \le (r - c) \exp\!\left(-\frac{\gamma r}{r - c} k\right).
+\end{aligned}
+\end{equation}
+\item \emph{Multi-Hop Transferability ($0 \le \ell < H$).} Across any adjacent verification levels $\ell$ and $\ell + 1$,
+\begin{equation}
+\label{eq:hl_general_bound}
+\begin{aligned}
+&\Pr\bigl[\exists j, j' \in R_H : \Ver_\ell(R_j)=1 \wedge \Ver_{\ell+1}(R_{j'})=0\bigr] \\
+&\qquad \le \binom{r - c}{2} \exp\!\left(-\frac{\gamma^2 (r - c)}{2} k\right).
+\end{aligned}
+\end{equation}
+\item \emph{One-Time Unforgeability.} Against $\mathcal{A}$ corrupting $R_C$ and at most $t - 1$ trustees after observing one valid signature on $m_0 \ne m'$,
+\begin{equation}
+\label{eq:hl_forge}
+\begin{aligned}
+&\Pr\bigl[\exists j \in R_H : \Ver_H(m', VR_j, \sigma') = 1\bigr] \\
+&\qquad \le (r - c) \binom{(r - c)k}{\lceil (\Delta_H - \alpha) rk \rceil} (p - 1)^{-\lceil (\Delta_H - \alpha) rk \rceil}.
+\end{aligned}
+\end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Write $H_{\mathrm{hon}} = |R_H| = r - c$. For each honest sender $R_h \in R_H$, the unknown honest pool $P_h = \bigsqcup_{R_u \in R_H} I_{R_h \to R_u}$ of size $H_{\mathrm{hon}} k$ is partitioned uniformly into $H_{\mathrm{hon}}$ blocks of size $k$ independently of $\mathcal{A}$'s view. Let $m_h = |\{u \in P_h : \sigma'_u \ne f_u(m)\}|$ count corrupted tags placed in $P_h$, and set $M_{\mathrm{bad}} = \sum_{R_h \in R_H} m_h$.
+
+For item~1, if $M_{\mathrm{bad}} < \gamma r k$, every honest $R_{j'} \in R_H$ receives at most $ck = \alpha r k$ bad tags from $R_C$ and fewer than $\gamma r k$ bad tags from $R_H$, leaving strictly more than $(1 - \alpha - \gamma)rk = \Delta_1 rk$ valid tags and guaranteeing $\Ver_1(R_{j'}) = 1$. If instead $M_{\mathrm{bad}} \ge \gamma r k$, achieving $\Ver_0(R_j) = 1$ requires zero bad tags in $P_h$ to land inside $I_{R_h \to R_j}$ for each $R_h \in R_H$. Independence across $R_h \in R_H$ and $\binom{A - m_h}{k}/\binom{A}{k} \le (1 - m_h/A)^k \le \exp(-m_h k / A)$ at $A = H_{\mathrm{hon}} k$ yield
+\[
+\begin{aligned}
+\Pr[\Ver_0(R_j) = 1]
+  &= \prod_{R_h \in R_H} \frac{\binom{H_{\mathrm{hon}} k - m_h}{k}}{\binom{H_{\mathrm{hon}} k}{k}} \\
+  &\le \exp\!\left(-\frac{M_{\mathrm{bad}}}{r - c}\right)
+  \le \exp\!\left(-\frac{\gamma r}{r - c} k\right),
+\end{aligned}
+\]
+and a union bound over $r - c$ choices of $R_j \in R_H$ gives~\eqref{eq:hl_lvl0_bound}.
+
+For item~2, poisoning all $ck = \alpha r k$ corrupt-sender tags toward $R_{j'}$ while keeping all $ck$ tags toward $R_j$ valid still requires honest-pool match counts $X_j$ and $X_{j'}$ to satisfy $X_j - X_{j'} > (\Delta_\ell - \Delta_{\ell+1} - \alpha)rk = \gamma r k$. Applying Hoeffding's sampling-without-replacement bound~\cite{hoeffding1963bounds} across the $H_{\mathrm{hon}}$ independent hypergeometric blocks bounds both one-sided deviations around $\mathbb{E}[X_j] = \mathbb{E}[X_{j'}]$ and yields~\eqref{eq:hl_general_bound}.
+
+For item~3, Theorem~\ref{thm:shamir_fp} ensures that $t - 1$ shares leak zero information about $(a_u, b_u)$ across all $(r - c)k$ honest-origin indices of $R_j$. Given one prior tag $y_u^{(0)} = (a_u m_0 + b_u) \bmod p$ with $a_u \in \Fp^\times$ and $m' \ne m_0$, each target tag $f_u(m') = (y_u^{(0)} + a_u(m' - m_0)) \bmod p$ is uniform over $\Fp \setminus \{y_u^{(0)}\}$, requiring at least $\lceil (\Delta_H - \alpha)rk \rceil$ independent guesses of probability $(p - 1)^{-1}$ and yielding~\eqref{eq:hl_forge}.
+\end{proof}
+
+\begin{proposition}[Non-Dealer Verification Complexity]
+\label{prop:complexity}
+Recomputing Lagrange basis polynomials across all $r^2 k$ indices per trustee origin in~\cite{wright2026ittdss_code} costs $\Theta(n t^2 r^2 k)$ operations, whereas precomputing~\eqref{eq:fp_weights} once and reconstructing only $R_j$'s $rk$ local tuples via~\eqref{eq:local_rec} reduces \textsf{HL-TDVS-ND} verification to $\mathcal{O}(t^2 \log p + n t r k)$ field operations.
+\end{proposition}
+
+\section{Experimental Evaluation}
+\label{sec:experiments}
+
+All benchmarks ran on an AMD Ryzen Threadripper 7960X workstation (24 cores, 384~GB DDR5-5200 memory) under single-core CPython~3.13.3. Each benchmark configuration used fixed pseudorandom seeds with zero discarded runs against the unmodified reference code~\cite{wright2026ittdss_code}. Across these configurations, three benchmark suites test subset completeness, single-core verification latency and adversarial disagreement rates.
+
+\subsection{Signer-Subset Completeness and Share Entropy Audit}
+\label{subsec:exp_shamir}
+
+\begin{table}[!t]
+\centering
+\caption{Exhaustive Audit of All $\binom{n}{t}$ Honest Signer Subsets and Single-Share Secret Leakage ($p = 1759$ from~\cite{wright2026ittdss_code})}
+\label{tab:shamir_audit}
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$(t, n)$ & $\binom{n}{t}$ & Baseline OK & Baseline Fail & \textsf{HL-TDVS} Fail & $1$-Share Leak \\
+\midrule
+$(2, 4)$ & $6$ & $4/6$ & $33.33\%$ & $0.00\%$ & $0.721$~bits \\
+$(3, 5)$ & $10$ & $5/10$ & $50.00\%$ & $0.00\%$ & $0.721$~bits \\
+$(3, 6)$ & $20$ & $9/20$ & $55.00\%$ & $0.00\%$ & $0.721$~bits \\
+$(4, 7)$ & $35$ & $8/35$ & $77.14\%$ & $0.00\%$ & $0.721$~bits \\
+$(5, 9)$ & $126$ & $22/126$ & $82.54\%$ & $0.00\%$ & $0.721$~bits \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Exhaustive enumeration tests all $\binom{n}{t}$ subsets for $(t, n) \in \{(2,4), (3,5), (3,6), (4,7), (5,9)\}$ at $p = 1759$. A subset passes only when honest partial signatures reconstruct matching tags across all $rk$ local coordinates. Any tag mismatch rejects honest subset completeness, while exact conditional entropy $H(S \mid Y_1)$ quantifies single-share secret leakage at $x = 1$.
+
+Table~\ref{tab:shamir_audit} shows that floor-division reconstruction fails on $33.33\%$ of $(2,4)$ subsets, $50.00\%$ of $(3,5)$ subsets and $82.54\%$ of $(5,9)$ subsets. By contrast, \textsf{HL-TDVS} records $0.00\%$ failure across all $197$ tested subsets. On the contiguous prefix $\{1, \dots, t\}$, binomial integrality masks floor-division errors during prefix-only timing runs~\cite{wright2026ittdss_code}. Meanwhile, unreduced integer shares cut conditional entropy from $10.780$~bits to $10.059$~bits and leak $0.721$~bits, whereas \textsf{HL-TDVS} leaks $0.000$~bits.
+
+These completeness findings confirm Theorem~\ref{thm:shamir_fp} and Proposition~\ref{prop:floor_div} across every tested threshold pair and signer subset. Practical threshold availability requires non-contiguous signer subsets to reconstruct valid tags whenever lower-indexed trustees disconnect. Modular prime-field inversion in~\eqref{eq:fp_weights} guarantees valid non-contiguous subset reconstruction without enlarging trustee share size.
+
+\subsection{Single-Core Verification Latency and Scaling}
+\label{subsec:exp_latency}
+
+Single-core verification latency is measured over $10$ seeded repetitions per configuration at $k = 100$ across $r \in \{4, 6, \dots, 20\}$. The baseline runs on its contiguous prefix $\{1, \dots, t\}$ at $p = 1759$, whereas \textsf{HL-TDVS} uses non-contiguous subsets over $p = 2^{61} - 1$. Superlinear growth in \textsf{HL-TDVS} latency with $r$ would falsify Proposition~\ref{prop:complexity}.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_latency_scaling.pdf}
+\caption{Mean single-core non-dealer verification latency ($\pm 1$ standard deviation across $10$ seeded repetitions) versus designated recipient count $r \in \{4, \dots, 20\}$ at $(t, n, k) = (5, 9, 100)$.}
+\label{fig:latency_scaling}
+\end{figure}
+
+Fig.~\ref{fig:latency_scaling} shows non-dealer baseline latency rising quadratically from $38.21 \pm 0.80$~ms at $r = 4$ to $917.55 \pm 14.77$~ms at $r = 20$. Over the same range, \textsf{HL-TDVS-ND} scales linearly from $4.27 \pm 0.17$~ms to $34.11 \pm 0.82$~ms, reaching a $26.90\times$ speedup at $r = 20$. Across intermediate recipient counts $r = 8$ to $r = 16$, the non-dealer speedup increases monotonically from $12.88\times$ to $22.34\times$. Even at the smallest group size $r = 4$, local weight precomputation runs $8.96\times$ faster than full-table basis recomputation.
+
+\begin{table}[!t]
+\centering
+\caption{Single-Core Verification Latency ($\text{Mean} \pm \text{SD}$ over $10$ Seeded Runs, $k = 100$) Comparing Baseline ($p = 1759$) and \textsf{HL-TDVS} ($p = 2^{61}-1$)}
+\label{tab:latency}
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Mode & $(t, n)$ & $r$ & Baseline [ms] & \textsf{HL-TDVS} [ms] & Speedup \\
+\midrule
+Dealer & $(3, 5)$ & $6$ & $1.10 \pm 0.09$ & $0.59 \pm 0.06$ & $1.88\times$ \\
+Dealer & $(3, 5)$ & $10$ & $2.46 \pm 1.36$ & $1.26 \pm 0.16$ & $1.94\times$ \\
+Dealer & $(5, 9)$ & $10$ & $3.94 \pm 0.06$ & $2.46 \pm 0.21$ & $1.60\times$ \\
+Dealer & $(5, 9)$ & $20$ & $12.62 \pm 2.04$ & $6.18 \pm 1.04$ & $2.04\times$ \\
+\midrule
+Non-Dealer & $(3, 5)$ & $6$ & $28.67 \pm 1.96$ & $2.61 \pm 0.18$ & $10.97\times$ \\
+Non-Dealer & $(3, 5)$ & $10$ & $76.49 \pm 0.93$ & $5.71 \pm 0.20$ & $13.39\times$ \\
+Non-Dealer & $(5, 9)$ & $10$ & $241.58 \pm 4.09$ & $15.63 \pm 0.42$ & $15.46\times$ \\
+Non-Dealer & $(5, 9)$ & $20$ & $921.09 \pm 10.14$ & $34.17 \pm 0.31$ & $26.96\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:latency} confirms Proposition~\ref{prop:complexity}, cutting dealer latency up to $2.04\times$ and non-dealer latency up to $26.96\times$ ($34.17$~ms versus $921.09$~ms). Precomputing $\lambda_1, \dots, \lambda_t$ once per active signer set removes per-tag basis products, while restricting~\eqref{eq:local_rec} to $VR_j$ avoids reconstructing $(r - 1)rk$ foreign tags. Linear local reconstruction preserves sub-$35$~ms verification as recipient groups expand.
+
+\subsection{Adversarial Disagreement Rate and Security Bounds}
+\label{subsec:exp_security}
+
+\begin{table}[!t]
+\centering
+\caption{Empirical Refutation of Single-Threshold Transferability and Repudiation Claims ($200$ Independent Trials per Row, $p = 2^{31}-1$)}
+\label{tab:break_results}
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Baseline Mode & $r$ & $|R_C|$ & $k$ & $t$ & $\Delta$ & Claim $\log_{10}\Pr$ & Win Rate \\
+\midrule
+Dealer (Prot.~2) & $4$ & $2$ & $20$ & $2$ & $0.51$ & $-45.7$ & $1.00$ \\
+Dealer (Prot.~2) & $6$ & $3$ & $50$ & $3$ & $0.75$ & $-150.0$ & $1.00$ \\
+Dealer (Prot.~2) & $10$ & $5$ & $100$ & $3$ & $1.00$ & $-373.2$ & $1.00$ \\
+Dealer ($1$-Corrupt) & $10$ & $1$ & $100$ & $3$ & $1.00$ & $-373.2$ & $1.00$ \\
+Non-Dealer (Prot.~3) & $6$ & $3$ & $50$ & $3$ & $0.51$ & $-174.8$ & $1.00$ \\
+Non-Dealer (Prot.~3) & $10$ & $5$ & $100$ & $5$ & $1.00$ & $-444.1$ & $1.00$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!t]
+\centering
+\caption{Level-$0$ to Level-$1$ Disagreement Bounds ($\Delta_0 = 1.0$) and Empirical Adversarial Wins ($2{,}000$ Seeded Trials per Row) in \textsf{HL-TDVS}}
+\label{tab:hl_security}
+\footnotesize
+\setlength{\tabcolsep}{3.3pt}
+\begin{tabular}{@{}cccccccc@{}}
+\toprule
+$r$ & $c$ & $\alpha$ & $k$ & $\Delta_1$ & $M_{\min}$ & Exact $\log_2 \Pr$ & Bound~\eqref{eq:hl_lvl0_bound} $\log_2$ \\
+\midrule
+$6$ & $2$ & $0.333$ & $50$ & $0.50$ & $50$ & $-19.53$ & $-16.03$ \\
+$6$ & $2$ & $0.333$ & $100$ & $0.50$ & $100$ & $-41.07$ & $-34.07$ \\
+$9$ & $2$ & $0.222$ & $100$ & $0.60$ & $161$ & $-33.65$ & $-30.17$ \\
+$12$ & $3$ & $0.250$ & $128$ & $0.55$ & $308$ & $-50.01$ & $-46.07$ \\
+$12$ & $3$ & $0.250$ & $256$ & $0.55$ & $615$ & $-103.01$ & $-95.32$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Security trials run $200$ independent attacks per row against single-threshold baselines across $\Delta \in \{0.51, 0.75, 1.00\}$. For \textsf{HL-TDVS}, exact union-bounded hypergeometric probabilities and closed-form bounds~\eqref{eq:hl_lvl0_bound} are paired with $2{,}000$ seeded optimal-poisoning trials per row at $M_{\mathrm{bad}} = \lceil \gamma r k \rceil$. Any empirical disagreement under $M_{\mathrm{bad}} < M_{\min}$ or violation of~\eqref{eq:hl_lvl0_bound} would refute Theorem~\ref{thm:hl_transfer}.
+
+Table~\ref{tab:break_results} confirms a $1.00$ adversarial win rate across all $1{,}200$ baseline runs, including $|R_C| = 1$ at $\Delta = 1.00$, refuting claimed bounds down to $10^{-444.1}$. Conversely, Table~\ref{tab:hl_security} records $0$ adversarial wins across $10{,}000$ seeded \textsf{HL-TDVS} trials while driving exact disagreement probabilities to $2^{-50.01}$ at $k = 128$ and $2^{-103.01}$ at $k = 256$. At the one-hop boundary $(r, c) = (6, 2)$ where $\alpha = 0.333$, $\Delta_1 = 0.50$ still exceeds $\alpha$ for Level-$0 \to 1$ agreement, whereas positive unforgeability slack in~\eqref{eq:corruption_bound} requires strict $\alpha < 1/3$.
+
+Together, Tables~\ref{tab:break_results} and~\ref{tab:hl_security} show why the threshold step $\Delta_0 - \Delta_1 = \alpha + \gamma$ is necessary and sufficient for multi-recipient agreement. Without a positive step exceeding $\alpha$, known corrupt-sender channels deterministically tip honest verifiers across any single threshold $\Delta$. Introducing graded slack forces the adversary to inject at least $\lceil \gamma r k \rceil$ errors into unknown honest-sender pools, restoring exponential decay in $k$.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This paper analyzed single-threshold designated-verifier authentication under coalition corruption and constructed the hierarchical prime-field \textsf{HL-TDVS} protocol. First, whenever corrupt signers collude with half of the designated recipients, selective channel poisoning breaks single-threshold transferability and non-repudiation with unit probability. Replacing integer floor division with prime-field inversion and subset-once weights enables arbitrary $t$-of-$n$ signer subsets to reconstruct exact tags without single-share leakage. Moreover, under honest-supermajority corruption $\alpha < 1/(H+2)$, graded verification thresholds restore exponential agreement bounds while accelerating twenty-recipient non-dealer verification twenty-sevenfold. Sustaining $H$ forwarding hops trades corruption tolerance against path depth through $\alpha < 1/(H+2)$ and requires fresh one-time keys per message. Within these forwarding hops and one-time keys, embedded groups gain unconditional threshold authentication without public-key assumptions or quadratic verification bottlenecks. Meanwhile, there are also limitations to be improved. As for overcoming these limitations, universal hash recycling over stateful counters and asynchronous setup synchronization will be investigated for multi-message sessions.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
