@@ -1,5 +1,9 @@
 # Verified HL-TDVS: Cryptanalysis of Single-Threshold ITTDSS (`arXiv:2611.18355v2`), Hierarchical Prime-Field Repair & Lean 4 Formalization *(Preliminary Work)*
 
+> [!WARNING]
+> **Status: unreviewed preliminary analysis.** This work has not been peer reviewed, and the original authors have not yet been contacted. The findings, attack models, and benchmark figures may contain errors or overstatements; the C11 baselines are mostly our own reimplementation of the original scheme, and the Lean proofs cover simplified algebraic models, not the full protocol. Corrections from the original authors and the community are welcome via GitHub issues.
+
+
 [![Lean CI](https://github.com/Tongji708A/verified-hl-tdvs/actions/workflows/lean_action_ci.yml/badge.svg?branch=main)](https://github.com/Tongji708A/verified-hl-tdvs/actions/workflows/lean_action_ci.yml)
 
 > [!WARNING]
